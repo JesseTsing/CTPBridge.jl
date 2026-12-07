@@ -32,7 +32,7 @@ $buildDir = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $buildDir -Force | Out-Null
 $bridgeDll = Join-Path $buildDir 'ctp_bridge.dll'
 
-$queueCxx = Find-Tool $QueueCompiler @('clang++', 'g++')
+$queueCxx = Find-Tool $QueueCompiler @('g++', 'clang++')
 
 if ($MockOnly -or -not $SdkRoot) {
     Write-Host 'Building ctp_bridge.dll in MOCK-ONLY mode...'

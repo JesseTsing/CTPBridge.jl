@@ -29,9 +29,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build native mock bridge & run C++ tests
+      - name: Build native mock bridge & run CTest
         shell: pwsh
-        run: pwsh -File scripts/build-windows.ps1 -MockOnly
+        run: |
+          cmake -S . -B build
+          cmake --build build --config Release
+          ctest --test-dir build -C Release --output-on-failure
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.10'
