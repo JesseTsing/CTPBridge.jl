@@ -1,0 +1,17 @@
+name = "CTPBridge"
+uuid = "f2a4c8d1-7b3e-4a92-9c5e-1d8b6f3a2e10"
+version = "0.1.0"
+authors = ["DDBJL Contributors"]
+
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
+
+[compat]
+julia = "1.10"
