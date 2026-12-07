@@ -1,6 +1,20 @@
 # CTPBridge.jl
 
-A clean, standalone C/C++17 + Julia ABI bridge (`ctp_bridge`) for China Futures **CTP** (Comprehensive Transaction Platform, tested with CTP SE v6.7.11 and SimNow).
+[![CI](https://github.com/JesseTsing/CTPBridge.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/JesseTsing/CTPBridge.jl/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+A clean, standalone C/C++17 + Julia ABI bridge (`ctp_bridge`) for China Futures **CTP** (Comprehensive Transaction Platform, tested with CTP SE v6.7.11 and SimNow) on both **Linux x64** and **Windows x64**.
+
+## 中文简介
+
+**CTPBridge.jl** 是一个轻量、零第三方 Julia 包依赖的中国期货 **CTP（上期技术综合交易平台 / SimNow）** C ABI + Julia 接口库，支持 **Linux x64** 与 **Windows x64** 双平台：
+
+- **GC 安全隔离**：C/C++ 桥接层将 CTP SPI 回调异步写入线程安全队列，回调函数永远不进入 Julia 运行时或触发 GC。
+- **全量 46 字段深度行情**：通过 `CTPDepthEvent`（520 字节）完整透传 `CThostFtdcDepthMarketDataField` 的 46 个有效字段（开高低收、昨结、持仓量、均价、五档买卖价量、上下带价、`ActionDay` 等），同时向后兼容精简 688 字节 `CTPRawEvent`。
+- **完整交易链路**：支持穿透式认证（`ctp_authenticate`）、登录、结算单确认、资金/持仓/委托/成交查询、限价报撤单及 `dry_run=true` 安全模式。
+- **离线 Mock 模式**：无需安装官方 CTP SDK 或连接网络，即可直接编译并运行完整单测与行情/交易 Demo。
+
+---
 
 - **C ABI boundary (`include/ctp_bridge.h`)**: No vendor C++ SDK types cross the FFI boundary. SDK callbacks copy events into a mutex-protected queue and never enter the Julia runtime or trigger Julia GC.
 - **Full 46-field Depth Market Data (`ctp_depth_event`, 520 bytes)**: Exposes all valid fields of `CThostFtdcDepthMarketDataField` (OHLC, pre-settlement, open interest, average price, 5-level bid/ask, banding prices, `ActionDay`, `ExchangeInstID`), while preserving backwards-compatible ABI v1 (`ctp_event`, 688 bytes).

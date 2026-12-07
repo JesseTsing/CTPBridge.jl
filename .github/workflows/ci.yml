@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native mock bridge & run CTest
+        run: bash scripts/build-linux.sh --mock
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Run Julia tests
+        run: julia --project=. test/runtests.jl
+      - name: Run mock MD & Trader demos
+        env:
+          CTP_MOCK: "1"
+        run: |
+          julia --project=. examples/md_demo.jl
+          julia --project=. examples/trader_demo.jl
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native mock bridge & run C++ tests
+        shell: pwsh
+        run: pwsh -File scripts/build-windows.ps1 -MockOnly
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Run Julia tests
+        shell: pwsh
+        run: julia --project=. test/runtests.jl
+      - name: Run mock MD & Trader demos
+        shell: pwsh
+        env:
+          CTP_MOCK: "1"
+        run: |
+          julia --project=. examples/md_demo.jl
+          julia --project=. examples/trader_demo.jl
