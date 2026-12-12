@@ -17,7 +17,7 @@ export CTP_POSITION, CTP_HEARTBEAT, CTP_ORDER_INSERT_RESPONSE, CTP_ORDER_CANCEL_
 export CTP_QUERY_INSTRUMENT, CTP_QUERY_ACCOUNT, CTP_QUERY_POSITION, CTP_QUERY_ORDER, CTP_QUERY_TRADE
 export CTP_BUY, CTP_SELL, CTP_OFFSET_OPEN, CTP_OFFSET_CLOSE, CTP_OFFSET_CLOSE_TODAY, CTP_OFFSET_CLOSE_YESTERDAY
 export CTPRawEvent, CTPDepthEvent, CTPOrderReq, CTPCancelReq
-export cbytes, cstr, sanitize_price, default_bridge_path
+export cbytes, cstr, decode_gbk, sanitize_price, default_bridge_path
 export MdClient, TraderClient
 export connect!, wait_ready!, subscribe!, unsubscribe!, has_full_depth
 export poll_event!, poll_depth!, poll_events!, mock_push!, mock_push_depth!
@@ -66,9 +66,88 @@ function cbytes(text::AbstractString, ::Val{N}) where N
     ntuple(i -> i <= length(b) ? b[i] : UInt8(0), N)
 end
 
+"""
+    decode_gbk(raw::AbstractVector{UInt8}) -> String
+
+Decode a NUL-terminated CTP byte buffer (UTF-8 or GBK/GB18030 Chinese
+`ErrorMsg` / `StatusMsg`) into a valid UTF-8 `String` on Windows, Linux, and macOS.
+"""
+function decode_gbk(raw::AbstractVector{UInt8})
+    n = 0
+    for b in raw
+        b == 0x00 && break
+        n += 1
+    end
+    n == 0 && return ""
+    bytes = Vector{UInt8}(raw[1:n])
+    isvalid(String, bytes) && return String(bytes)
+
+    if Sys.iswindows()
+        try
+            nwide = ccall((:MultiByteToWideChar, "kernel32"), stdcall, Cint,
+                          (UInt32, UInt32, Ptr{UInt8}, Cint, Ptr{UInt16}, Cint),
+                          UInt32(936), UInt32(0), bytes, Cint(n), C_NULL, Cint(0))
+            if nwide > 0
+                wbuf = Vector{UInt16}(undef, Int(nwide))
+                got = ccall((:MultiByteToWideChar, "kernel32"), stdcall, Cint,
+                            (UInt32, UInt32, Ptr{UInt8}, Cint, Ptr{UInt16}, Cint),
+                            UInt32(936), UInt32(0), bytes, Cint(n), wbuf, nwide)
+                if got > 0
+                    return transcode(String, wbuf[1:Int(got)])
+                end
+            end
+        catch
+        end
+    elseif Sys.isunix()
+        for src_enc in ("GB18030", "GBK")
+            try
+                cd = @static if Sys.isapple()
+                    ccall((:iconv_open, "libiconv"), Ptr{Cvoid}, (Cstring, Cstring), "UTF-8//IGNORE", src_enc)
+                else
+                    ccall(:iconv_open, Ptr{Cvoid}, (Cstring, Cstring), "UTF-8//IGNORE", src_enc)
+                end
+                if cd != Ptr{Cvoid}(-1) && cd != C_NULL
+                    try
+                        out = Vector{UInt8}(undef, 4 * n + 8)
+                        inptr = Ref{Ptr{UInt8}}(pointer(bytes))
+                        inleft = Ref{Csize_t}(Csize_t(n))
+                        outptr = Ref{Ptr{UInt8}}(pointer(out))
+                        outleft = Ref{Csize_t}(Csize_t(length(out)))
+                        GC.@preserve bytes out begin
+                            @static if Sys.isapple()
+                                ccall((:iconv, "libiconv"), Csize_t,
+                                      (Ptr{Cvoid}, Ptr{Ptr{UInt8}}, Ptr{Csize_t}, Ptr{Ptr{UInt8}}, Ptr{Csize_t}),
+                                      cd, inptr, inleft, outptr, outleft)
+                            else
+                                ccall(:iconv, Csize_t,
+                                      (Ptr{Cvoid}, Ptr{Ptr{UInt8}}, Ptr{Csize_t}, Ptr{Ptr{UInt8}}, Ptr{Csize_t}),
+                                      cd, inptr, inleft, outptr, outleft)
+                            end
+                        end
+                        written = length(out) - Int(outleft[])
+                        if written > 0
+                            s = String(out[1:written])
+                            isvalid(String, s) && return s
+                        end
+                    finally
+                        @static if Sys.isapple()
+                            ccall((:iconv_close, "libiconv"), Cint, (Ptr{Cvoid},), cd)
+                        else
+                            ccall(:iconv_close, Cint, (Ptr{Cvoid},), cd)
+                        end
+                    end
+                end
+            catch
+            end
+        end
+    end
+    return String(map(b -> b < 0x80 ? Char(b) : '?', bytes))
+end
+
+decode_gbk(bytes::NTuple{N,UInt8}) where N = decode_gbk(UInt8[bytes[i] for i in 1:N])
+
 function cstr(bytes::NTuple{N,UInt8}) where N
-    stop = findfirst(iszero, bytes)
-    String(UInt8[bytes[i] for i in 1:(isnothing(stop) ? N : stop - 1)])
+    return decode_gbk(bytes)
 end
 
 sanitize_price(x::Real) = (isfinite(x) && abs(x) < 1e100) ? Float64(x) : NaN

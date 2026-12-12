@@ -76,4 +76,16 @@ using CTPBridge
         @test tr_dry.dry_run_log[1]["instrument"] == "rb2705"
         close(tr_dry)
     end
+
+    @testset "GBK / UTF-8 message decoding" begin
+        @test decode_gbk(UInt8[]) == ""
+        @test decode_gbk(UInt8[0x00, UInt8('a')]) == ""
+        @test cstr((UInt8('o'), UInt8('k'), 0x00, UInt8('x'))) == "ok"
+        @test decode_gbk(Vector{UInt8}(codeunits("你好UTF8"))) == "你好UTF8"
+        # GBK bytes for "40:已撤单"
+        gbk_bytes = UInt8[0x34, 0x30, 0x3a, 0xd2, 0xd1, 0xb3, 0xb7, 0xb5, 0xa5]
+        @test decode_gbk(gbk_bytes) == "40:已撤单"
+        gbk_tuple = ntuple(i -> i <= length(gbk_bytes) ? gbk_bytes[i] : UInt8(0), 256)
+        @test cstr(gbk_tuple) == "40:已撤单"
+    end
 end
